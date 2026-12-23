@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<!-- Lee las fichas guardadas en este navegador y usa solo nombre y mail. No envía nada a ningún lado. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Mails de pacientes</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#FAF8F5;color:#550548;font:17px/1.5 "Century Gothic",CenturyGothic,system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 18px 100px}
+h1{margin:0 0 8px;font-size:1.7rem}
+p{margin:0 0 14px}
+#info{color:#00777e;font-weight:700}
+#list{list-style:none;margin:18px 0;padding:0;border-top:2px solid #ff9ebe}
+#list label{display:flex;gap:14px;align-items:center;padding:12px 2px;border-bottom:1px solid #ff9ebe;cursor:pointer}
+#list input{width:20px;height:20px;flex:none;accent-color:#550548}
+#list span{min-width:0;overflow-wrap:anywhere}
+#list b{display:block}
+.bar{position:sticky;bottom:0;background:#FAF8F5;padding:14px 0;display:flex;gap:10px;flex-wrap:wrap}
+button{font:inherit;padding:11px 18px;border:1px solid #550548;background:#FAF8F5;color:#550548;cursor:pointer}
+button.p{background:#550548;color:#FAF8F5}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #0ac7ab;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Mails de pacientes</h1>
+<p>Marcá a quienes aceptaron recibir tus correos y descargá la lista. El archivo lleva solo nombre y mail.</p>
+<p id="info" role="status"></p>
+<ul id="list"></ul>
+<div class="bar" id="bar" hidden>
+<button id="all" type="button">Marcar todos</button>
+<button id="dl" class="p" type="button" disabled>Descargar lista</button>
+</div>
+</main>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)},people=[],seen={},without=0,bad=0,repeated=0,all=[];
+  try{all=JSON.parse(localStorage.getItem("hcn_pacientes_v1"))||[]}catch(e){}
+  all.forEach(function(p){
+    var mail=String(p&&p.mail||"").trim().toLowerCase(),name=String(p&&p.nombre||"").trim();
+    if(!mail){without++;return}
+    if(!/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]+$/.test(mail)){bad++;people.push({name:name,mail:mail,bad:true});return}
+    if(seen[mail]){repeated++;return}
+    seen[mail]=1;people.push({name:name,mail:mail});
+  });
+  all=null;
+  people.sort(function(a,b){return a.name.localeCompare(b.name,"es")});
+  var good=people.filter(function(p){return !p.bad}).length;
+  if(!people.length&&!without){
+    $("info").textContent="No hay pacientes guardados en este navegador. Abrí primero la historia clínica acá mismo, esperá que cargue tu listado y volvé a esta página.";
+    return;
+  }
+  $("info").textContent=good+" con mail"+(without?", "+without+" sin mail":"")+(bad?", "+bad+" con el mail mal escrito":"")+(repeated?", "+repeated+" con mail repetido":"")+".";
+  people.forEach(function(p){
+    var li=document.createElement("li"),l=document.createElement("label"),c=document.createElement("input"),s=document.createElement("span"),b=document.createElement("b");
+    c.type="checkbox";c.disabled=!!p.bad;p.box=c;
+    b.textContent=p.name||"Sin nombre";s.appendChild(b);s.appendChild(document.createTextNode(p.mail+(p.bad?" (corregilo en la ficha)":"")));
+    l.appendChild(c);l.appendChild(s);li.appendChild(l);$("list").appendChild(li);
+  });
+  $("bar").hidden=!good;
+  function chosen(){return people.filter(function(p){return p.box.checked})}
+  function refresh(){
+    var n=chosen().length;
+    $("dl").disabled=!n;$("dl").textContent=n?"Descargar lista ("+n+")":"Descargar lista";
+    $("all").textContent=n===good?"Desmarcar todos":"Marcar todos";
+  }
+  $("list").addEventListener("change",refresh);
+  $("all").onclick=function(){var on=chosen().length!==good;people.forEach(function(p){if(!p.bad)p.box.checked=on});refresh()};
+  function cell(v){if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}
+  $("dl").onclick=function(){
+    var rows=["EMAIL;NOMBRE Y APELLIDO"].concat(chosen().map(function(p){return cell(p.mail)+";"+cell(p.name)}));
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+    a.download="mails-pacientes.csv";document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(a.href)},5000);
+  };
+})();
+</script>
+</body>
+</html>
